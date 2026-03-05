@@ -1,0 +1,105 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum JobCategory {
+  swe
+  data
+  research
+}
+
+enum JobStatus {
+  active
+  likely_closed
+  closed
+}
+
+enum CheckType {
+  url_alive
+  apply_signal
+  deadline_parse
+  content_closed_phrase
+}
+
+enum CheckResult {
+  pass
+  fail
+  uncertain
+}
+
+enum ScrapeStatus {
+  success
+  partial
+  failed
+}
+
+model Job {
+  id                 String      @id @default(cuid())
+  title              String
+  companyName        String
+  location           String
+  category           JobCategory
+  employmentType     String?
+  source             String
+  sourceJobId        String?
+  sourceUrl          String      @unique
+  applyUrl           String?
+  description        String?
+  postedAt           DateTime?
+  applicationDeadline DateTime?
+  status             JobStatus   @default(active)
+  confidenceScore    Int         @default(50)
+  lastVerifiedAt     DateTime?
+  firstSeenAt        DateTime    @default(now())
+  lastSeenAt         DateTime    @default(now())
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  verificationLogs   VerificationLog[]
+
+  @@index([category, status, postedAt(sort: Desc)])
+  @@index([location])
+  @@index([lastVerifiedAt])
+  @@index([source])
+}
+
+model VerificationLog {
+  id        String      @id @default(cuid())
+  jobId     String
+  job       Job         @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  checkType CheckType
+  result    CheckResult
+  details   Json
+  createdAt DateTime    @default(now())
+
+  @@index([jobId])
+}
+
+model ScrapeRun {
+  id           String       @id @default(cuid())
+  source       String
+  startedAt    DateTime     @default(now())
+  finishedAt   DateTime?
+  status       ScrapeStatus @default(success)
+  jobsFetched  Int          @default(0)
+  jobsInserted Int          @default(0)
+  jobsUpdated  Int          @default(0)
+  errors       Json         @default("[]")
+
+  @@index([source, startedAt(sort: Desc)])
+}
+
+model SourceConfig {
+  id             String   @id @default(cuid())
+  source         String   @unique
+  enabled        Boolean  @default(true)
+  rateLimitPerMin Int     @default(10)
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
